@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Fish bowl</title>
+<style>
+  :root {
+    --ink: #d5e6e2;
+    --dim: #8aa8a4;
+    --line: rgba(168, 214, 206, 0.18);
+    --panel: rgba(8, 18, 22, 0.78);
+    --weather: #3ec6e0;
+    --arxiv: #e2b15a;
+    --data: #b9a0e6;
+    --peer: #7dcea0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #061014; color: var(--ink); }
+  body {
+    font-family: "Segoe UI", sans-serif;
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    height: 100%;
+    overflow: hidden;
+  }
+  #stage { position: relative; min-width: 0; }
+  canvas#tank { width: 100%; height: 100%; display: block; }
+  #open-ask {
+    position: absolute;
+    left: 28px;
+    bottom: 28px;
+    z-index: 3;
+    padding: 14px 28px;
+    font-size: 16px;
+    border-color: #8fd0c6;
+    background: rgba(8, 22, 26, 0.94);
+  }
+  #ask-back {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+  }
+  #ask-back[hidden] { display: none !important; }
+  #ask {
+    width: min(860px, calc(100vw - 56px));
+    height: min(82vh, 820px);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: #0c181c;
+    border: 1px solid rgba(168, 214, 206, 0.4);
+    border-radius: 16px;
+    padding: 18px 18px 16px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+  }
+  #ask header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  #ask h2 { margin: 0; font-size: 14px; }
+  #ask-who { color: var(--ink); font-size: 15px; line-height: 1.45; }
+  #ask-log {
+    flex: 1;
+    min-height: 220px;
+    overflow: auto;
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .ask-entry { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); white-space: pre-wrap; }
+  .ask-entry b { display: block; color: var(--arxiv); font-weight: 600; margin-bottom: 4px; }
+  #ask textarea {
+    width: 100%;
+    min-height: 120px;
+    resize: vertical;
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px;
+    font: inherit;
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  #ask .actions { display: flex; gap: 10px; }
+  #ask .actions button { padding: 12px 22px; font-size: 15px; }
+  #glass {
+    pointer-events: none;
+    position: absolute;
+    inset: 14px 18px 14px 14px;
+    border: 1px solid rgba(210, 236, 232, 0.22);
+    border-radius: 18px;
+    box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.25), inset 0 18px 40px rgba(255, 255, 255, 0.04);
+  }
+  aside {
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    overflow: auto;
+    padding: 16px 16px 28px;
+    backdrop-filter: blur(8px);
+  }
+  h1 {
+    font-family: Georgia, "Palatino Linotype", serif;
+    font-weight: normal;
+    font-size: 28px;
+    margin: 0 0 4px;
+    letter-spacing: 0.01em;
+  }
+  .lede { color: var(--dim); font-size: 13px; line-height: 1.45; margin: 0 0 14px; }
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .stat {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 8px;
+  }
+  .stat b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--dim); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+  #spark { width: 100%; height: 72px; background: rgba(0,0,0,0.25); border-radius: 8px; margin-bottom: 12px; }
+  .row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--dim); margin: 3px 0; }
+  .row strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  label.slider { display: block; margin: 8px 0; font-size: 12px; color: var(--dim); }
+  label.slider input { width: 100%; accent-color: #8fd0c6; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 12px; margin: 8px 0 12px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+  button {
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button.on, button:hover { border-color: #8fd0c6; color: #eff8f6; }
+  h2 { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); margin: 14px 0 6px; }
+  .species, .events { font-size: 12px; line-height: 1.45; }
+  .species div, .events div { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  #focus { font-size: 12px; line-height: 1.45; }
+  #genome { font-family: Consolas, monospace; letter-spacing: 0.12em; word-break: break-all; margin: 6px 0; }
+  #genome i { color: #8fd0c6; font-style: normal; }
+  #genome b { color: #5d7370; font-weight: normal; }
+  .note { color: var(--arxiv); font-size: 12px; min-height: 1.2em; }
+  .zones { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 4px; margin-top: 6px; }
+  .zones div { font-size: 11px; color: var(--dim); }
+  .bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,0.06); margin-top: 3px; }
+  .bar > span { display: block; height: 100%; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="tank"></canvas>
+  <div id="glass"></div>
+  <button type="button" id="open-ask">Query</button>
+</div>
+<div id="ask-back" hidden>
+  <form id="ask" autocomplete="off">
+    <header>
+      <h2>Query</h2>
+      <button type="button" id="ask-close">Close</button>
+    </header>
+    <div id="ask-who">Click a fish in the bowl, then ask it here.</div>
+    <div id="ask-log"></div>
+    <textarea id="ask-text" maxlength="160" placeholder="Type a line of English. Ask reads what this fish would say next. Score charges a parse and pays only if its gene beats persistence." spellcheck="false"></textarea>
+    <div class="actions">
+      <button type="button" id="ask-read">Ask</button>
+      <button type="button" id="ask-pay" title="Pays the parse cost. Credits move only if its forecast beats persistence.">Score</button>
+    </div>
+  </form>
+</div>
+<aside>
+  <h1>Fish bowl</h1>
+  <p class="lede">A bounded process keeps its memory only while its model beats persistence on a stream it paid to read. The tank does not score fitness.</p>
+  <div class="stats">
+    <div class="stat"><b id="pop">–</b><span>alive</span></div>
+    <div class="stat"><b id="species">–</b><span>species</span></div>
+    <div class="stat"><b id="gain">–</b><span>gain</span></div>
+    <div class="stat"><b id="tick">–</b><span>tick</span></div>
+    <div class="stat"><b id="born">–</b><span>born</span></div>
+    <div class="stat"><b id="died">–</b><span>reclaimed</span></div>
+  </div>
+  <canvas id="spark" width="600" height="140"></canvas>
+  <div class="row"><span>dormant</span><strong id="dormant">–</strong></div>
+  <div class="row"><span>credits in play</span><strong id="credits">–</strong></div>
+  <div class="row"><span>stasis genomes</span><strong id="hall">–</strong></div>
+  <div class="row"><span>predict genes</span><strong id="genes">–</strong></div>
+  <div class="row"><span>weather period / regime</span><strong id="regime">–</strong></div>
+  <div class="zones" id="zones"></div>
+  <p class="note" id="note"></p>
+
+  <h2>Nutrient valves</h2>
+  <label class="slider">Weather <input id="weather" type="range" min="0" max="2" step="0.05" value="1" /></label>
+  <label class="slider">arXiv <input id="arxiv" type="range" min="0" max="2" step="0.05" value="1" /></label>
+  <label class="slider">Dataset <input id="dataset" type="range" min="0" max="2" step="0.05" value="1" /></label>
+  <label class="slider">Noise injection <input id="noise" type="range" min="0" max="1" step="0.01" value="0.04" /></label>
+  <label class="slider">Entropy <input id="entropy" type="range" min="0.2" max="3" step="0.05" value="1" /></label>
+  <label class="slider">Mutation <input id="mutation" type="range" min="0" max="3" step="0.05" value="1" /></label>
+  <label class="slider">Live blend <input id="live" type="range" min="0" max="1" step="0.05" value="0" /></label>
+  <div class="checks">
+    <label><input id="barriers" type="checkbox" /> zone barriers</label>
+    <label><input id="packets" type="checkbox" checked /> packet sharing</label>
+    <label><input id="live_weather" type="checkbox" /> live weather</label>
+    <label><input id="live_arxiv" type="checkbox" /> live arXiv</label>
+    <label><input id="governor" type="checkbox" checked /> governor</label>
+  </div>
+  <p class="note" id="gov-why">Governor idle.</p>
+  <div class="btns">
+    <button id="pause">Pause</button>
+    <button id="step">Step</button>
+    <button data-speed="1" class="on">1×</button>
+    <button data-speed="5">5×</button>
+    <button data-speed="20">20×</button>
+    <button data-speed="100">100×</button>
+    <button id="save">Save</button>
+    <button id="load">Restore</button>
+    <button id="stash">Stash</button>
+    <button id="reset">Next seed</button>
+    <button id="kernel">Kernel</button>
+  </div>
+  <p class="lede">Next seed hatches the ten genomes that paid the most rent. Stash writes them to genomes/founders.json. Kernel starts from the original ancestor and leaves that file in place.</p>
+
+  <h2>Stasis</h2>
+  <div class="species" id="stasis-list"></div>
+  <h2>Species</h2>
+  <div class="species" id="species-list"></div>
+  <h2>Fossil log</h2>
+  <div class="events" id="events"></div>
+  <h2>Microscope</h2>
+  <div id="focus">Click an organism.</div>
+</aside>
+<script>
+const FEED = ["weather","language","dataset","peer packets","weather+peer","language+peer","dataset+peer","generalist"];
+const PRED = ["persistence","mean","trend","seasonal-4","seasonal-8","seasonal-16","symbol mode","linear fit","momentum","variance gate","long trend","cross-lag 4/8","cross-lag 8/16","lag agree","token pair","delta fit","mix persistence","mix mean","mix trend","mix seasonal-4","mix seasonal-8","mix seasonal-16","mix symbol","mix linear"];
+const GATE = ["low reserve → sleep","noisy feed → throttle","bad meal → sleep","surplus → emit tool","surplus → spend harder","low reserve → throttle","noisy feed → emit tool","bad meal → try peers"];
+const DIET_COLOR = ["#3ec6e0","#e2b15a","#b9a0e6","#7dcea0"];
+
+const canvas = document.getElementById("tank");
+const ctx = canvas.getContext("2d");
+const spark = document.getElementById("spark");
+const sctx = spark.getContext("2d");
+let state = null;
+let controlsReady = false;
+let speed = 1;
+const prev = new Map();
+
+function resize() {
+  const r = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, r.width * dpr);
+  canvas.height = Math.max(1, r.height * dpr);
+}
+window.addEventListener("resize", resize);
+resize();
+
+function send(path, body) {
+  return fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
+}
+
+function controlsPayload(extra) {
+  return Object.assign({
+    weather: +weather.value,
+    arxiv: +arxiv.value,
+    dataset: +dataset.value,
+    noise: +noise.value,
+    entropy: +entropy.value,
+    mutation: +mutation.value,
+    live: +live.value,
+    barriers: barriers.checked ? 1 : 0,
+    packets: packets.checked ? 1 : 0,
+    live_weather: live_weather.checked ? 1 : 0,
+    live_arxiv: live_arxiv.checked ? 1 : 0,
+    governor: governor.checked ? 1 : 0,
+    paused: state && state.paused ? 1 : 0,
+    speed,
+  }, extra || {});
+}
+
+for (const id of ["weather","arxiv","dataset","noise","entropy","mutation","live"]) {
+  document.getElementById(id).addEventListener("input", () => send("/api/control", controlsPayload()));
+}
+for (const id of ["barriers","packets","live_weather","live_arxiv","governor"]) {
+  document.getElementById(id).addEventListener("change", () => send("/api/control", controlsPayload()));
+}
+document.getElementById("pause").onclick = () => {
+  const next = state && state.paused ? 0 : 1;
+  send("/api/control", controlsPayload({ paused: next }));
+};
+document.getElementById("step").onclick = () => send("/api/step", {});
+document.getElementById("save").onclick = () => send("/api/save", {});
+document.getElementById("load").onclick = () => send("/api/load", {});
+document.getElementById("reset").onclick = () => send("/api/reset", { seed: (Math.random() * 1e9) | 0 });
+document.getElementById("stash").onclick = () => send("/api/stash", {});
+document.getElementById("kernel").onclick = () => send("/api/kernel", { seed: (Math.random() * 1e9) | 0 });
+for (const b of document.querySelectorAll("[data-speed]")) {
+  b.onclick = () => {
+    speed = +b.dataset.speed;
+    send("/api/control", controlsPayload({ speed }));
+  };
+}
+const askBack = document.getElementById("ask-back");
+function openAsk() {
+  askBack.hidden = false;
+  document.getElementById("ask-text").focus();
+}
+function closeAsk() { askBack.hidden = true; }
+document.getElementById("open-ask").onclick = openAsk;
+document.getElementById("ask-close").onclick = closeAsk;
+askBack.addEventListener("click", (e) => { if (e.target === askBack) closeAsk(); });
+window.addEventListener("keydown", (e) => {
+  const typing = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
+  if (e.key === "Escape" && !askBack.hidden) {
+    closeAsk();
+    return;
+  }
+  if (e.code === "Space" && !typing) {
+    e.preventDefault();
+    document.getElementById("pause").click();
+  }
+});
+document.getElementById("ask").addEventListener("submit", (e) => e.preventDefault());
+document.getElementById("ask-text").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    document.getElementById("ask-read").click();
+  }
+});
+function pushAsk(title, body) {
+  const log = document.getElementById("ask-log");
+  const row = document.createElement("div");
+  row.className = "ask-entry";
+  const h = document.createElement("b");
+  h.textContent = title;
+  const p = document.createElement("div");
+  p.textContent = body;
+  row.append(h, p);
+  log.append(row);
+  log.scrollTop = log.scrollHeight;
+}
+function describeAsk(q, pay) {
+  if (!q.found) return "That fish is gone.";
+  const knew = `Strongest next letter matched ${q.lex || 0} of ${q.scored || 0}. A held letter matched ${q.held || 0} of ${q.scored || 0}.`;
+  const two = `\nTwo letters matched ${q.pair || 0} of ${q.pair_n || 0}.`;
+  const held = q.links ? `\nIn this line: ${q.links}` : "";
+  const said = showRun(q.said);
+  const memory = q.memory ? `\nNext words: ${showRun(q.memory)}` : "\nNext words: (none stored)";
+  if (!pay) return `${knew}${two}${held}${memory}\nGene says: ${said}`;
+  if (!q.paid && q.prompt_n < 2) return "Type at least two letters. Nothing was charged.";
+  if (!q.paid) return "This body has no predict gene. Nothing was charged.";
+  const gene = q.law >= 34 ? "two-letter" : (PRED[q.mode] || q.mode);
+  const treat = q.treat > 0 ? ` Treat ${(+q.treat).toFixed(1)}.` : "";
+  const grew = q.grown ? " Wrote a gene from a verified law." : "";
+  return `${knew}${two}${held}${memory}\nScored with ${gene}. Gain ${(+q.gain).toFixed(2)}.${treat}${grew}\nCredits ${(+q.credits).toFixed(1)}.\nGene says: ${said}`;
+}
+function showRun(s) {
+  if (!s) return "(says nothing)";
+  const vis = s.replace(/ /g, "~");
+  const uniq = [...new Set(vis)];
+  if (vis.length >= 8 && uniq.length === 1) return uniq[0] === "~" ? "space, over and over" : `"${uniq[0]}" over and over`;
+  return vis;
+}
+function renderAsk() {
+  const el = document.getElementById("ask-who");
+  const f = state && state.focus;
+  if (!f) {
+    el.textContent = "No fish selected. Click one in the bowl, then ask it here.";
+    return;
+  }
+  const voice = f.voice ? `Would say “${f.voice}”.` : "Silent. It has not heard enough to speak.";
+  el.textContent = `Fish ${f.id}. Heard ${f.heard || 0} symbols. ${voice}`;
+}
+async function askFish(pay) {
+  const f = state && state.focus;
+  const text = document.getElementById("ask-text").value;
+  if (!f) {
+    pushAsk(pay ? "Score" : "Ask", "Click a fish in the bowl first.");
+    return;
+  }
+  const res = await fetch("/api/ask", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id: f.id, text, pay: pay ? 1 : 0 }),
+  });
+  const q = await res.json();
+  const heard = q.prompt ? `Heard “${q.prompt}”.\n` : "";
+  pushAsk(`${pay ? "Score" : "Ask"} · fish ${f.id}`, heard + describeAsk(q, pay));
+}
+document.getElementById("ask-read").onclick = () => askFish(false);
+document.getElementById("ask-pay").onclick = () => askFish(true);
+
+canvas.addEventListener("click", (e) => {
+  if (!state) return;
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width;
+  const y = (e.clientY - r.top) / r.height;
+  let best = 0, bd = 0.035;
+  for (const o of state.orgs) {
+    const d = Math.hypot(o[1] - x, o[2] - y);
+    if (d < bd) { bd = d; best = o[0]; }
+  }
+  send("/api/select", { id: best });
+});
+canvas.addEventListener("dblclick", () => openAsk());
+
+function applyControls(c) {
+  if (controlsReady || !c) return;
+  weather.value = c.weather;
+  arxiv.value = c.arxiv;
+  dataset.value = c.dataset;
+  noise.value = c.noise;
+  entropy.value = c.entropy;
+  mutation.value = c.mutation;
+  live.value = c.live;
+  barriers.checked = c.barriers > 0.5;
+  packets.checked = c.packets > 0.5;
+  live_weather.checked = c.live_weather > 0.5;
+  live_arxiv.checked = c.live_arxiv > 0.5;
+  speed = c.speed || 1;
+  controlsReady = true;
+}
+
+function paint() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.width;
+  const h = canvas.height;
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, "#0c3a46");
+  g.addColorStop(0.55, "#08242d");
+  g.addColorStop(1, "#12342a");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  const clarity = (state && state.clarity) || [0.7, 0.7, 0.7];
+  const washes = ["rgba(62,198,224,", "rgba(226,177,90,", "rgba(185,160,230,"];
+  for (let z = 0; z < 3; z++) {
+    const zg = ctx.createLinearGradient(z * w / 3, 0, (z + 1) * w / 3, 0);
+    const a = 0.04 + 0.1 * (clarity[z] || 0);
+    zg.addColorStop(0, washes[z] + "0)");
+    zg.addColorStop(0.5, washes[z] + a + ")");
+    zg.addColorStop(1, washes[z] + "0)");
+    ctx.fillStyle = zg;
+    ctx.fillRect(z * w / 3, 0, w / 3, h);
+  }
+
+  ctx.strokeStyle = "rgba(255,255,255,0.04)";
+  ctx.lineWidth = 1;
+  const t = state ? state.tick : 0;
+  for (let i = 0; i < 7; i++) {
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 12) {
+      const y = h * (0.18 + i * 0.1) + Math.sin(x * 0.01 + t * 0.02 + i) * 8 * dpr;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  const sand = ctx.createLinearGradient(0, h * 0.86, 0, h);
+  sand.addColorStop(0, "rgba(86, 68, 42, 0)");
+  sand.addColorStop(1, "rgba(86, 68, 42, 0.55)");
+  ctx.fillStyle = sand;
+  ctx.fillRect(0, h * 0.86, w, h * 0.14);
+
+  ctx.font = `${13 * dpr}px Segoe UI`;
+  ctx.fillStyle = "rgba(213,230,226,0.55)";
+  ctx.fillText("WEATHER", w * 0.06, 36 * dpr);
+  ctx.fillText("LANGUAGE", w * 0.40, 36 * dpr);
+  ctx.fillText("DATA", w * 0.78, 36 * dpr);
+
+  if (!state) { requestAnimationFrame(paint); return; }
+
+  const byId = new Map();
+  for (const o of state.orgs) byId.set(o[0], o);
+
+  ctx.lineWidth = 1;
+  for (const link of state.links || []) {
+    const a = byId.get(link[0]);
+    const b = byId.get(link[1]);
+    if (!a || !b) continue;
+    ctx.strokeStyle = link[2] === 2 ? "rgba(226,196,120,0.6)" : link[2] === 1 ? "rgba(125,206,160,0.35)" : "rgba(232,236,234,0.18)";
+    ctx.beginPath();
+    ctx.moveTo(a[1] * w, a[2] * h);
+    ctx.lineTo(b[1] * w, b[2] * h);
+    ctx.stroke();
+    if (link[4]) {
+      ctx.save();
+      ctx.font = `${11 * dpr}px Segoe UI`;
+      ctx.fillStyle = "rgba(236, 220, 170, 0.9)";
+      ctx.fillText(link[4], (a[1] + b[1]) * 0.5 * w, (a[2] + b[2]) * 0.5 * h);
+      ctx.restore();
+    }
+  }
+
+  for (const o of state.orgs) {
+    const id = o[0], x = o[1] * w, y = o[2] * h;
+    const credits = o[3], gain = o[4], diet = o[5], mode = o[6], hue = o[7], dormant = o[8], treat = o[10] || 0, attn = o[11] || 0;
+    const last = prev.get(id) || [x, y];
+    const ang = Math.atan2(y - last[1], x - last[0]);
+    prev.set(id, [x, y]);
+    const r = Math.max(3.2 * dpr, Math.min(16 * dpr, (3.2 + Math.sqrt(Math.max(credits, 0)) * 0.72) * dpr));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Number.isFinite(ang) ? ang : 0);
+    ctx.globalAlpha = dormant ? 0.4 : 0.92;
+    if (gain > 0.15 && !dormant) {
+      ctx.shadowColor = `hsl(${hue} 70% 60%)`;
+      ctx.shadowBlur = 12 * dpr;
+    }
+    ctx.fillStyle = `hsl(${hue} 62% ${dormant ? 42 : 58}%)`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.35, r * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.1, 0);
+    ctx.lineTo(-r * 1.9, -r * 0.55);
+    ctx.lineTo(-r * 1.9, r * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = DIET_COLOR[diet] || "#fff";
+    ctx.beginPath();
+    ctx.arc(r * 0.55, -r * 0.05, Math.max(1.5 * dpr, r * 0.18), 0, Math.PI * 2);
+    ctx.fill();
+    if (treat > 0.4 && !dormant) {
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#e2b15a";
+      ctx.lineWidth = 1.3 * dpr;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.55, r * 0.95, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (attn && !dormant) {
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 1.1 * dpr;
+      ctx.beginPath();
+      ctx.arc(r * 0.15, 0, Math.max(1.4 * dpr, r * 0.28), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (mode === 7) {
+      ctx.strokeStyle = "rgba(255,255,255,0.7)";
+      ctx.strokeRect(-r * 0.3, -r * 0.3, r * 0.6, r * 0.6);
+    }
+    ctx.restore();
+    if (state.focus && state.focus.id === id) {
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 2.1, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  requestAnimationFrame(paint);
+}
+requestAnimationFrame(paint);
+
+function drawSpark(history) {
+  const w = spark.width, h = spark.height;
+  sctx.clearRect(0, 0, w, h);
+  if (!history || history.length < 2) return;
+  const maxPop = Math.max(10, ...history.map(s => s[1]));
+  const plot = (idx, color, scale) => {
+    sctx.beginPath();
+    history.forEach((s, i) => {
+      const x = i / (history.length - 1) * w;
+      const y = h - 4 - (s[idx] / scale) * (h - 10);
+      if (i === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
+    });
+    sctx.strokeStyle = color;
+    sctx.lineWidth = 1.5;
+    sctx.stroke();
+  };
+  plot(1, "#d5e6e2", maxPop);
+  plot(2, "#e2b15a", Math.max(4, ...history.map(s => s[2])));
+}
+
+function renderFocus(f) {
+  const el = document.getElementById("focus");
+  if (!f) { el.textContent = "Click an organism."; return; }
+  const genes = f.genome || "";
+  const coding = f.coding || [];
+  let html = "";
+  for (let i = 0; i < genes.length; i++) {
+    const on = coding.some(([a, b]) => i >= a && i < b);
+    html += on ? `<i>${genes[i]}</i>` : `<b>${genes[i]}</b>`;
+  }
+  const feeds = (f.feeds || []).map(n => FEED[n] || n).join(", ");
+  const preds = (f.predicts || []).map(n => PRED[n] || n).join(", ");
+  const gates = (f.gates || []).map(n => GATE[n] || n).join("; ");
+  const LAW = ["", "lag", "symbol", "linear"];
+  const meals = (f.meals || []).map(m => {
+    const name = ["weather", "arxiv", "dataset", "peer"][m[0]] || m[0];
+    const law = m[3] ? ` ${LAW[m[3]] || "law"} ${m[4] || ""}` : "";
+    const treat = m[2] > 0 ? ` treat ${(+m[2]).toFixed(1)}` : "";
+    return `${name} ${(+m[1]).toFixed(2)}${law}${treat}`;
+  }).join(" · ");
+  const known = (f.laws || []).map((law, i) => {
+    if (!law[0]) return "";
+    return `${["weather", "arxiv", "dataset"][i]} ${LAW[law[0]] || law[0]} ${law[1] || ""}`.trim();
+  }).filter(Boolean).join(" · ");
+  el.innerHTML = `
+    <div class="row"><span>id ${f.id} · gen ${f.gen} · age ${f.age}</span><strong>${(+f.credits).toFixed(1)} cr</strong></div>
+    <div class="row"><span>rent minted ${(+f.earned || 0).toFixed(1)} · births ${f.births || 0}</span><strong></strong></div>
+    <div class="row"><span>lineage root ${f.root}</span><strong>${f.dormant ? "dormant" : "awake"}</strong></div>
+    <div class="row"><span>species</span><strong>${(f.species >>> 0).toString(16)}</strong></div>
+    <div>feeds: ${feeds || "—"}</div>
+    <div>predictors: ${preds || "—"}</div>
+    <div>gates: ${gates || "none"}</div>
+    <div class="row"><span>burn ${(+f.burn).toFixed(2)} · sleep below ${(+f.waterline).toFixed(0)}</span><strong>divide at ${(+f.divide).toFixed(0)}</strong></div>
+    <div id="genome">${html}</div>
+    <div>attention: ${f.attn ? "on" : "off"}${f.attn ? ` · ema ${(+f.attn_ema || 0).toFixed(2)}` : ""}${f.attn_last ? " · last meal used the head" : ""}</div>
+    <div>known: ${known || "no law yet"}</div>
+    <div>verified uses ${f.uses || 0} · learned ${f.learned || 0} · genes grown ${f.grown || 0} · treats ${(+f.treats || 0).toFixed(1)}</div>
+    <div>recent meals: ${meals || "—"}</div>
+    <div>heard ${f.heard || 0} · says ${f.voice ? `“${f.voice}”` : "nothing yet"}</div>`;
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/api/state");
+    state = await res.json();
+  } catch (err) {
+    document.getElementById("note").textContent = "core offline";
+    return;
+  }
+  if (!controlsReady && state.governor) governor.checked = state.governor.on > 0.5;
+  applyControls(state.controls);
+  document.getElementById("pop").textContent = state.pop;
+  document.getElementById("species").textContent = state.species;
+  document.getElementById("gain").textContent = (+state.gain).toFixed(2);
+  document.getElementById("tick").textContent = state.tick;
+  document.getElementById("born").textContent = state.born;
+  document.getElementById("died").textContent = state.died;
+  const pop = Math.max(state.pop, 1);
+  document.getElementById("dormant").textContent = state.dormant + " · " + Math.round(100 * state.dormant / pop) + "%";
+  document.getElementById("credits").textContent = Math.round(state.credits);
+  document.getElementById("hall").textContent = state.hall || 0;
+  document.getElementById("genes").textContent = (+state.genes || 0).toFixed(2) + " · " + (state.grown || 0) + " grew";
+  document.getElementById("stasis-list").innerHTML = (state.stasis || []).map(s => {
+    const feeds = (s.feeds || []).map(n => FEED[n] || n).join(", ");
+    const preds = (s.predicts || []).map(n => PRED[n] || n).join(", ");
+    return `<div>${feeds} · ${preds} · ${(+s.score).toFixed(3)} /tick · ${s.births} births</div>`;
+  }).join("") || "<div>none yet</div>";
+  document.getElementById("regime").textContent = state.period + " / " + state.regime;
+  document.getElementById("note").textContent = state.note || "";
+  const g = state.governor;
+  const govEl = document.getElementById("gov-why");
+  if (g && govEl) {
+    const why = g.why || "coast";
+    govEl.textContent = `${why} · entropy ${(+g.entropy).toFixed(2)} · mutation ${(+g.mutation).toFixed(2)} · hold ${(+g.evict).toFixed(2)} · turnover ${g.turnover} · feed ${g.rates.map(v => (+v).toFixed(2)).join("/")}`;
+  }
+  document.getElementById("pause").textContent = state.paused ? "Run" : "Pause";
+  for (const b of document.querySelectorAll("[data-speed]")) {
+    b.classList.toggle("on", +b.dataset.speed === state.speed);
+  }
+  speed = state.speed || speed;
+  const names = ["weather","arxiv","dataset","peer"];
+  const colors = DIET_COLOR;
+  document.getElementById("zones").innerHTML = names.map((name, i) => {
+    const n = (state.diets && state.diets[i]) || 0;
+    const pct = Math.min(100, n / 1.2);
+    return `<div>${name} ${n}<div class="bar"><span style="width:${pct}%;background:${colors[i]}"></span></div></div>`;
+  }).join("");
+  drawSpark(state.history);
+  document.getElementById("species-list").innerHTML = (state.taxa || []).map(s => {
+    return `<div><span class="swatch" style="background:hsl(${s.hue} 62% 58%)"></span>${s.n} · ${PRED[s.pred] || s.pred} · ${["weather","arxiv","dataset","peer"][s.feed] || ""} · ${Math.round(s.credits)} cr</div>`;
+  }).join("") || "<div>none yet</div>";
+  document.getElementById("events").innerHTML = (state.events || []).slice().reverse().map(e => `<div>${e.t} · ${e.m}</div>`).join("");
+  renderFocus(state.focus);
+  renderAsk();
+}
+
+setInterval(poll, 150);
+poll();
+</script>
+</body>
+</html>
